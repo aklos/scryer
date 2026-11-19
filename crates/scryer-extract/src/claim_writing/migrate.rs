@@ -263,7 +263,13 @@ pub fn migrate(project: &Path) -> Result<MigrationReport, String> {
             report.skipped.push(format!("{statement} — untested and anchored to no code"));
             continue;
         };
-        let file = stub_target(&tree, node)?;
+        let file = match stub_target(&tree, node) {
+            Ok(f) => f,
+            Err(e) => {
+                report.skipped.push(format!("{statement} — {e}"));
+                continue;
+            }
+        };
         // A .NET test outside a test project never builds.
         let stub_dir = file.rsplit_once('/').map_or("", |(d, _)| d);
         if file.ends_with(".cs") && !has_csproj(&project.join(stub_dir)) {
@@ -615,12 +621,16 @@ mod tests {
     }
 
     /// A .NET solution: `src/Game` with one view, and the test project
-    /// `tests/Client.Tests` only when `with_tests`.
+    /// `tests/Game.Tests` referencing it only when `with_tests`.
     fn dotnet_project(d: &Path, with_tests: bool) {
         put(d, "src/Game/Game.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n");
         put(d, "src/Game/View.cs", "namespace Game;\npublic class View { public void Draw() {} }\n");
         if with_tests {
-            put(d, "tests/Game.Tests/Game.Tests.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>\n");
+            put(
+                d,
+                "tests/Game.Tests/Game.Tests.csproj",
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><ProjectReference Include=\"../../src/Game/Game.csproj\" /></ItemGroup></Project>\n",
+            );
         }
         let model = serde_json::json!({
             "version": "0.3",
@@ -645,7 +655,7 @@ mod tests {
         dotnet_project(dir.path(), false);
         let r = migrate(dir.path()).unwrap();
         assert!(r.stubbed.is_empty(), "{r:?}");
-        assert!(r.skipped.iter().any(|s| s.contains("no test project at")), "{r:?}");
+        assert!(r.skipped.iter().any(|s| s.contains("no test project")), "{r:?}");
         assert!(!dir.path().join("tests").exists());
 
         let dir = tempfile::tempdir().unwrap();

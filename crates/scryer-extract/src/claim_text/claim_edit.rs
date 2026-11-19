@@ -396,10 +396,10 @@ pub fn set_module_summary(rel_path: &str, source: &str, summary: &str) -> Result
     edit_module_doc(rel_path, source, DocPart::Summary(&summary))
 }
 
-/// Replace everything in a file's module doc after its first paragraph —
-/// the decisions a later reader needs — with `body`, a markdown text,
-/// leaving the summary as it was. An empty body clears it. A file with no
-/// doc has no summary for decisions to follow, so it is refused.
+/// Replace everything in a file's module doc after its first paragraph with
+/// `body`, a markdown text, leaving the summary as it was. An empty body
+/// clears it. A file with no doc has no summary for a body to follow, so it
+/// is refused.
 pub fn set_module_body(rel_path: &str, source: &str, body: &str) -> Result<String, String> {
     edit_module_doc(rel_path, source, DocPart::Body(body.trim()))
 }
@@ -1302,11 +1302,11 @@ mod tests {
         assert!(add_module_doc("notes.txt", "x", &st(&["Notes."])).is_err(), "a file no grammar reads has no module doc");
     }
 
-    /// When decisions are edited, the module doc after its first paragraph is
-    /// replaced and the description kept as written, in each language's doc
-    /// form; an empty text clears them, and a file with no doc is refused.
+    /// When a module doc's body is edited, the doc after its first paragraph
+    /// is replaced and the description kept as written, in each language's
+    /// doc form; an empty text clears it, and a file with no doc is refused.
     #[test]
-    fn rewrites_the_decisions_after_the_first_paragraph() {
+    fn rewrites_the_module_doc_after_the_first_paragraph() {
         let parts = |path: &str, src: &str| {
             let l = lift_file(path, src, &mut Parser::new());
             (l.module_description, l.module_body)

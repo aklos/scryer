@@ -1,7 +1,8 @@
 /**
  * Toast notifications: `ToastProvider` stacks transient messages (error by
  * default, or success / info), each dismissing itself after five seconds, and
- * `useToast()` hands callers the `toast` function.
+ * `useToast()` hands callers the `toast` function. A toast can carry one
+ * action (Undo), which runs and dismisses it.
  */
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
@@ -9,14 +10,23 @@ import type { ReactNode } from "react";
 
 type ToastVariant = "error" | "success" | "info";
 
+/** A toast's one action, such as Undo. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
 interface Toast {
   id: number;
   message: string;
   variant: ToastVariant;
+  action?: ToastAction;
 }
 
+export type ToastFn = (message: string, variant?: ToastVariant, action?: ToastAction) => void;
+
 interface ToastContextValue {
-  toast: (message: string, variant?: ToastVariant) => void;
+  toast: ToastFn;
 }
 
 const ToastContext = createContext<ToastContextValue>({ toast: () => {} });
@@ -39,12 +49,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextId = useRef(0);
 
-  const toast = useCallback((message: string, variant: ToastVariant = "error") => {
+  const toast = useCallback<ToastFn>((message, variant = "error", action) => {
     const id = nextId.current++;
-    setToasts((prev) => [...prev, { id, message, variant }]);
+    setToasts((prev) => [...prev, { id, message, variant, action }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 5000);
+    }, action ? 10000 : 5000); // an Undo needs time to be read and reached
   }, []);
 
   const dismiss = useCallback((id: number) => {
@@ -64,6 +74,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             >
               <span className={`shrink-0 text-2xs font-medium ${VARIANT_CLASSES[t.variant]}`}>{VARIANT_ICON[t.variant]}</span>
               <span className="text-[var(--text-secondary)]">{t.message}</span>
+              {t.action && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    t.action!.run();
+                    dismiss(t.id);
+                  }}
+                  className="ml-auto shrink-0 rounded px-1.5 py-0.5 font-medium text-[var(--text)] hover:bg-[var(--surface-hover)]"
+                >
+                  {t.action.label}
+                </button>
+              )}
             </div>
           ))}
         </div>

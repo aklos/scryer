@@ -20,7 +20,9 @@ where the developer follows it — and write each claim you will satisfy as a to
 orient names; a todo test is work to do. Run only what `get_test_radius` names, then \
 `ingest_test_report`. A surviving probe (`open_probe`) is a finding: strengthen the test. An open \
 comment thread on code you work on is an ask: reply with `comment`, and mark it addressed only when \
-it is done. A `.scryer/migration.md` is an unfinished move from an old authored model: finishing \
+it is done. Behaviour is a claim, never a `decide`; record trouble no test can check \
+with `decide`, never in your memory; respect the ones orient lists, but check an outdated one \
+against the code first. A `.scryer/migration.md` is an unfinished move from an old authored model: finishing \
 it means working through its checklist as the skill says. Every \
 tool takes an optional absolute `project`, defaulting to the working directory. The `scryer` skill, \
 when installed, has the full loop with examples.";

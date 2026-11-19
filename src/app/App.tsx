@@ -440,7 +440,6 @@ function Workspace({
     selectedId: selected?.kind === "node" ? selected.id : null,
     hasNode,
     onMove: (node, s) => onDirect({ session: s.session, sender: sessionTitle(s, s.branch ?? "detached"), node, at: Date.now() }),
-    onEnded: (s) => toast(`${sessionTitle(s, s.branch ?? "this branch")} ended — stopped following`),
   });
   const followedIds = useMemo<ReadonlySet<string>>(
     () => (follow.state && !follow.state.paused && follow.target ? new Set([follow.target]) : EMPTY_IDS),
@@ -656,6 +655,7 @@ function Workspace({
                   ? stepLine(follow.session.steps[follow.session.steps.length - 1], nodeName)
                   : undefined,
                 paused: follow.state.paused,
+                idle: !follow.session?.live,
                 onResume: follow.resume,
                 onStop: follow.stop,
               }

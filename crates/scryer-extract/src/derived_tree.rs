@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(tooling, BTreeSet::from(["examples"]));
     }
 
-    /// Reads each node's description from one source: the entry or root module doc, else the container's manifest, else structure.toml for what no code documents; the system's from ARCHITECTURE.md, its decisions after the first paragraph.
+    /// Reads each node's description from one source: the entry or root module doc, else the container's manifest, else structure.toml for what no code documents; the system's from ARCHITECTURE.md.
     #[test]
     fn reads_each_description_from_one_source() {
         let dir = tempfile::tempdir().unwrap();
@@ -251,11 +251,9 @@ mod tests {
         let by = |name: &str| tree.planned.nodes.iter().find(|n| n.name == name).unwrap();
         let system = tree.planned.nodes.iter().find(|n| n.kind == Kind::System).unwrap();
         assert_eq!(system.description.as_deref(), Some("Keeps writers' drafts safe."));
-        assert_eq!(system.decisions.as_deref(), Some("One store, no sync."));
         assert_eq!(by("core").description.as_deref(), Some("The draft core."));
         assert_eq!(tree.doc_files[&by("core").id], "core/Cargo.toml");
         assert_eq!(by("store").description.as_deref(), Some("Stores drafts."));
-        assert_eq!(by("store").decisions.as_deref(), Some("Append-only."));
         assert_eq!(by("web").description.as_deref(), Some("The editor."));
         assert_eq!(by("panels").description.as_deref(), Some("The editor's panels."));
         assert_eq!(by("dev").description.as_deref(), Some("Writes drafts."));
@@ -1418,7 +1416,8 @@ mod tests {
 
     /// When a .NET test project mirrors a product project, its unit tests
     /// nest under the product component they exercise and the test project
-    /// is not a container of its own.
+    /// is not a container of its own; it is recorded as where its code's tests
+    /// build.
     #[test]
     fn dotnet_test_projects_attach_to_what_they_test() {
         let dir = tempfile::tempdir().unwrap();
@@ -1444,5 +1443,7 @@ mod tests {
         assert_eq!(claim.level, ClaimLevel::Component);
         let home = m.nodes.iter().find(|n| n.id == claim.node_id).unwrap();
         assert_eq!(home.name, "domain");
+        let server = m.nodes.iter().find(|n| n.name == "Server").unwrap();
+        assert_eq!(tree.test_projects[&server.id], vec!["tests/Server.Tests"], "where its tests build");
     }
 }

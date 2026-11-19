@@ -482,8 +482,8 @@ pub(crate) fn check_report(tree: &DerivedTree, status: &DerivedStatus, gates: &G
         ));
     }
     failures.extend(lint_tree(tree).iter().map(|f| format!("lint: {}", lint_line(f))));
-    // A description is the line a card shows; what runs longer belongs in the
-    // decisions after it.
+    // A description is the line a card shows; what runs longer stays in the
+    // doc below it, read in the code.
     let long: Vec<String> = tree
         .planned
         .nodes
@@ -494,7 +494,7 @@ pub(crate) fn check_report(tree: &DerivedTree, status: &DerivedStatus, gates: &G
         .collect();
     if !long.is_empty() {
         notes.push(format!(
-            "{} description(s) over {DESCRIPTION_MAX} characters (not gating — keep the first paragraph to one card line and move the rest below it, as decisions): {}",
+            "{} description(s) over {DESCRIPTION_MAX} characters (not gating — keep the first paragraph to one card line; detail goes in the doc below it): {}",
             long.len(),
             long.iter().take(5).cloned().collect::<Vec<_>>().join(", ")
         ));

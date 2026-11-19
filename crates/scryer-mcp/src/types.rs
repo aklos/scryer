@@ -115,6 +115,22 @@ pub(crate) struct CommentRequest {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub(crate) struct DecideRequest {
+    pub project: Option<String>,
+    /// Record to amend or delete; omit to add.
+    pub id: Option<String>,
+    #[serde(default)]
+    pub delete: bool,
+    pub title: Option<String>,
+    /// Files, dirs or globs it is about.
+    #[serde(default)]
+    pub applies: Option<Vec<String>>,
+    pub context: Option<String>,
+    pub decision: Option<String>,
+    pub consequences: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub(crate) struct ShowRequest {
     pub project: Option<String>,
     /// The node: a node id, a project-relative file or a node name.

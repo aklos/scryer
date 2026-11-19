@@ -281,7 +281,7 @@ const ORIENT_FILES: usize = 10;
 /// it is a pointer into the tree, never the tree itself.
 const ORIENT_MAX_CHARS: usize = 4000;
 
-fn clip(s: &str, max: usize) -> String {
+pub(crate) fn clip(s: &str, max: usize) -> String {
     match s.char_indices().nth(max) {
         Some((i, _)) => format!("{}…", &s[..i]),
         None => s.to_string(),
@@ -359,6 +359,9 @@ pub(crate) fn file_report(loaded: &derived::Loaded, file: &str, claims_cap: Opti
         "claims": claims.iter().take(shown).map(|c| loaded.claim_line(c)).collect::<Vec<_>>(),
         "moreClaims": (more > 0).then(|| format!("{more} more — locate {{file}}")),
         "stubs": derived::stub_file(tree, node, file),
+        "decisions": node
+            .map(|n| derived::decisions_over(model, &n.id, file).into_iter().map(derived::decision_line).collect::<Vec<_>>())
+            .unwrap_or_default(),
         "comments": threads.iter().take(COMMENTS_SHOWN).map(|t| thread_line(t)).collect::<Vec<_>>(),
         "moreComments": (threads.len() > COMMENTS_SHOWN)
             .then(|| format!("{} more open — comments {{on}}", threads.len() - COMMENTS_SHOWN)),
@@ -392,10 +395,14 @@ pub(crate) fn file_report(loaded: &derived::Loaded, file: &str, claims_cap: Opti
     }
     if node.is_none() {
         v["note"] = serde_json::json!("No container or component holds this file — not product code.");
-    } else if untested {
+    } else if untested && v.get("stubs").is_some_and(|s| !s.is_null()) {
         // Asked for, unlike the read overlay, which stays silent on it.
         v["untested"] = serde_json::json!(
             "No running test reaches this file. Before changing it, write the claim for what it should do as a todo test in `stubs`."
+        );
+    } else if untested {
+        v["untested"] = serde_json::json!(
+            "No running test reaches this file, and no test project depends on its project, so a test written for it would never run. Tell the developer before changing it: add a test project that references it, or move the logic into a tested project."
         );
     }
     strip_fields_compact(&mut v);
@@ -563,7 +570,7 @@ impl ScryerServer {
          developer's app. A structural violation is fixed by moving code, never by changing \
          the style. The single-file form of orient."
     )]
-    fn locate(
+    pub(crate) fn locate(
         &self,
         Parameters(req): Parameters<LocateRequest>,
     ) -> Result<CallToolResult, McpError> {
@@ -921,6 +928,29 @@ mod tests {
         assert!(at("crates/notes/src/draft.rs").get("untested").is_none(), "its own tests reach it");
         let out = json_of(&orient(&dir, None, &["crates/notes/src/sync.rs"]));
         assert!(out["files"][0]["untested"].is_string(), "{out}");
+    }
+
+    /// If no test project references a .NET file's project, then names no stub file and says a test there would never run; with one, the stub goes in it.
+    #[test]
+    fn a_dotnet_file_no_test_project_reaches_gets_no_stub() {
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        write(d, "src/Core/Core.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"></Project>");
+        write(d, "src/Core/Grid.cs", "namespace Core;\npublic class Grid { public int Size() => 1; }\n");
+        write(d, "src/Game/Game.csproj", "<Project Sdk=\"Godot.NET.Sdk/4.3.0\"></Project>");
+        write(d, "src/Game/Sweeper.cs", "namespace Game;\npublic class Sweeper { public int Dig() => 1; }\n");
+        write(
+            d,
+            "tests/Core.Tests/Core.Tests.csproj",
+            "<Project Sdk=\"Microsoft.NET.Sdk\"><ItemGroup><ProjectReference Include=\"../../src/Core/Core.csproj\" /></ItemGroup></Project>",
+        );
+        let at = |file: &str| {
+            json_of(&ScryerServer::new().locate(Parameters(LocateRequest { project: project_arg(&dir), file: file.into() })).unwrap())
+        };
+        let game = at("src/Game/Sweeper.cs");
+        assert!(game.get("stubs").is_none_or(|s| s.is_null()), "{game}");
+        assert!(game["untested"].as_str().unwrap().contains("no test project"), "{game}");
+        assert_eq!(at("src/Core/Grid.cs")["stubs"], "tests/Core.Tests/GridTests.cs");
     }
 
     fn ingest_fixture_coverage(dir: &tempfile::TempDir) {

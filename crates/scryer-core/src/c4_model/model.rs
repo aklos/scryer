@@ -175,13 +175,6 @@ pub struct Node {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[schemars(skip)]
     pub as_layer: BTreeMap<String, String>,
-    /// The decisions a later reader needs (why this shape, what was
-    /// rejected, what must stay true), as markdown: a module doc after its
-    /// first paragraph, or `ARCHITECTURE.md` after its first for the system.
-    /// Derived, like the description.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
-    pub decisions: Option<String>,
 }
 
 /// The `empty` flag — a SYMBOL that carries no semantic content of its own: no
@@ -268,6 +261,51 @@ pub struct ScryModel {
     /// within its parent's. Agent-produced and regenerable; never hand-authored.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub boundaries: BTreeMap<String, Vec<Source>>,
+    /// The project's architecture decision records, one per file under
+    /// `docs/decisions/`, each placed on the node it is about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(skip)]
+    pub decisions: Vec<Decision>,
+}
+
+/// An architecture decision record: one markdown file under
+/// `docs/decisions/`, written and deleted by people and agents alike. What
+/// went wrong or forced a choice (`context`), what was chosen
+/// (`decision`), and what it costs (`consequences`). It applies to the files
+/// its `applies` globs match and sits on the lowest node holding them all;
+/// the nodes below inherit it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Decision {
+    /// The file's stem: `0007-swimmer-not-solid`.
+    pub id: String,
+    /// Project-relative: `docs/decisions/0007-swimmer-not-solid.md`.
+    pub file: String,
+    pub title: String,
+    /// File globs (or directories) the decision is about.
+    #[serde(default)]
+    pub applies: Vec<String>,
+    #[serde(default)]
+    pub context: String,
+    #[serde(default)]
+    pub decision: String,
+    #[serde(default)]
+    pub consequences: String,
+    /// The lowest node holding every file it applies to; the system when
+    /// it applies to none.
+    pub node_id: String,
+    /// The innermost nodes holding the files it covers: a node below its
+    /// home inherits it only when it holds one of these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub covers: Vec<String>,
+    /// The `applies` globs that match no product file: renamed or deleted
+    /// code the decision may no longer be about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmatched: Vec<String>,
+    /// The code it covers changed since it was last written or confirmed,
+    /// or it was never checked against that code: it may no longer hold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outdated: bool,
 }
 
 impl ScryModel {
@@ -279,6 +317,7 @@ impl ScryModel {
             source_map: BTreeMap::new(),
             test_map: BTreeMap::new(),
             boundaries: BTreeMap::new(),
+            decisions: Vec::new(),
         }
     }
 }

@@ -484,6 +484,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         let status = DerivedStatus {
             claims: vec![
@@ -561,6 +562,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         let status = DerivedStatus {
             claims: vec![
@@ -607,6 +609,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         let status = DerivedStatus {
             claims: vec![
@@ -643,6 +646,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         let status = DerivedStatus {
             claims: vec![status("green", ClaimState::Proven, Some(130)), status("stub", ClaimState::Planned, None)],
@@ -699,6 +703,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         let l = landing(&sessions, &tree, &DerivedStatus::default(), 0);
         assert_eq!(l.sessions[0].title, "");

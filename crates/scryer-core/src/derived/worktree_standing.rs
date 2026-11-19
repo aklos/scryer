@@ -144,6 +144,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: BTreeMap::new(),
+            test_projects: Default::default(),
         }
     }
 

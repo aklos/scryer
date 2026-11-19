@@ -190,8 +190,8 @@ mod rust {
 
     use super::*;
 
-    /// The `//!` doc carrying a description, its layer and its decisions.
-    fn module_doc(description: Option<&str>, layer: Option<&str>, decisions: Option<&str>) -> String {
+    /// The `//!` doc carrying a description and its layer.
+    fn module_doc(description: Option<&str>, layer: Option<&str>) -> String {
         let head = [description.map(str::to_string), layer.map(|l| format!("[{l}]"))]
             .into_iter()
             .flatten()
@@ -200,12 +200,7 @@ mod rust {
         if head.is_empty() {
             return String::new();
         }
-        let mut lines = vec![format!("//! {head}")];
-        if let Some(d) = decisions.filter(|d| !d.trim().is_empty()) {
-            lines.push("//!".into());
-            lines.extend(d.trim().lines().map(|l| if l.trim().is_empty() { "//!".into() } else { format!("//! {}", l.trim_end()) }));
-        }
-        lines.join("\n") + "\n"
+        format!("//! {head}\n")
     }
 
     fn ident(name: &str) -> String {
@@ -280,7 +275,7 @@ mod rust {
                 format!("[package]\nname = {}\nversion = \"0.1.0\"\nedition = \"2021\"\n", quote(&c.package)),
             );
             let entry = join(&src, "lib.rs");
-            let mut text = module_doc(c.description.as_deref(), None, c.decisions.as_deref());
+            let mut text = module_doc(c.description.as_deref(), None);
             for comp in &c.components {
                 text = declare_mod(&text, &ident(&comp.name));
             }
@@ -323,7 +318,7 @@ mod rust {
             }
             None => {
                 let entry = if comp.components.is_empty() { file } else { mod_rs };
-                let mut text = module_doc(comp.description.as_deref(), comp.layer.as_deref(), comp.decisions.as_deref());
+                let mut text = module_doc(comp.description.as_deref(), comp.layer.as_deref());
                 for sub in &comp.components {
                     text = declare_mod(&text, &ident(&sub.name));
                 }
@@ -465,7 +460,7 @@ mod tests {
         assert!(out.written.contains(&"crates/ledger/Cargo.toml".to_string()));
         assert!(read(d, "Cargo.toml").contains("members = [\"crates/ledger\"]"));
         let account = read(d, "crates/ledger/src/account/mod.rs");
-        assert!(account.starts_with("//! An account's balance, from its entries. [domain]\n//!\n//! Derived, never stored.\npub mod entry;\n"), "{account}");
+        assert!(account.starts_with("//! An account's balance, from its entries. [domain]\npub mod entry;\n"), "{account}");
         assert!(read(d, "crates/ledger/src/store.rs").starts_with("//! Persists entries. [infrastructure]\n"));
         assert!(read(d, "crates/ledger/src/lib.rs").contains("pub mod account;\npub mod store;\n"));
         let structure = read(d, STRUCTURE_FILE);

@@ -99,10 +99,35 @@ export interface Node {
    *  part of the codebase, not of the product, and held to no style. Mirrors
    *  Rust `Node.tooling`. */
   tooling?: boolean;
-  /** The decisions a later reader needs, as markdown: the module doc after
-   *  its first paragraph, or `ARCHITECTURE.md` after its first for the
-   *  system. Derived. Mirrors Rust `Node.decisions`. */
-  decisions?: string;
+}
+
+/** An architecture decision record: one file under `docs/decisions/`, what
+ *  went wrong or was weighed (context), what was chosen (decision) and what
+ *  that costs (consequences). It lives on the lowest node covering the files
+ *  it applies to, and the nodes under it inherit it. Mirrors Rust
+ *  `Decision`. */
+export interface Decision {
+  /** The file stem, e.g. `0007-swimmer-not-solid`. */
+  id: string;
+  /** Project-relative path of its file. */
+  file: string;
+  title: string;
+  /** File globs it applies to. */
+  applies: string[];
+  context: string;
+  decision: string;
+  consequences: string;
+  /** Its home node: the lowest node covering what it applies to; the system
+   *  node when nothing matches. */
+  nodeId: string;
+  /** The innermost nodes holding the files it covers: a node below its home
+   *  inherits it only when it holds one of these. */
+  covers?: string[];
+  /** Globs in `applies` that match no product file. */
+  unmatched?: string[];
+  /** The code it covers changed since it was last written or confirmed, or
+   *  it was never checked against that code: it may no longer hold. */
+  outdated?: boolean;
 }
 
 /** What a link between two styled nodes IS. Mirrors Rust `LinkKind`. */
@@ -137,6 +162,8 @@ export interface ScryModel {
   /** Keyed by **node id** → boundary globs (coverage denominator + extraction
    *  scope). Agent-produced and regenerable; never hand-authored. */
   boundaries?: Record<string, Source[]>;
+  /** The project's architecture decision records. Absent when none. */
+  decisions?: Decision[];
 }
 
 export function emptyModel(): ScryModel {

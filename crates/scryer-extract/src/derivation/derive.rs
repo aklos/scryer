@@ -39,9 +39,13 @@ pub struct DeriveInput<'a> {
     /// Each container's manifest description by directory, with the
     /// manifest it came from, for a container no entry module doc describes.
     pub manifest_descriptions: &'a BTreeMap<String, (String, String)>,
-    /// The project's root `ARCHITECTURE.md`: the system's description and
-    /// decisions.
+    /// The project's root `ARCHITECTURE.md`: the system's description.
     pub architecture: Option<&'a str>,
+    /// The decision records under `docs/decisions/`, file → text.
+    pub decisions: &'a BTreeMap<String, String>,
+    /// Every product source file's content print (`decisions::file_print`),
+    /// to tell which decisions their code has moved on from.
+    pub file_prints: &'a BTreeMap<String, String>,
     pub fingerprint: u64,
 }
 
@@ -305,7 +309,7 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
     let system_name = s.system.name.clone().unwrap_or_else(|| input.project_name.to_string());
     let system_id = stable_id("node", "system", &mut taken);
     let mut system = node(&system_id, Kind::System, &system_name, None);
-    (system.description, system.decisions) = input.architecture.map(markdown_parts).unwrap_or_default();
+    system.description = input.architecture.and_then(|a| markdown_parts(a).0);
     doc_files.insert(system_id.clone(), ARCHITECTURE_FILE.to_string());
     model.nodes.push(system);
     // The context level's nodes by their structure.toml name, for the
@@ -376,10 +380,7 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
         let documented = entries.iter().find(|rel| input.lifts[**rel].module_description.is_some());
         let manifest = input.manifest_descriptions.get(&c.dir);
         let (description, source) = match (documented, manifest) {
-            (Some(f), _) => {
-                n.decisions = input.lifts[*f].module_body.clone();
-                (input.lifts[*f].module_description.clone(), f.to_string())
-            }
+            (Some(f), _) => (input.lifts[*f].module_description.clone(), f.to_string()),
             (None, Some((file, d))) => (Some(d.clone()), file.clone()),
             (None, None) => match (config.and_then(|k| k.description.clone()), entries.first()) {
                 (Some(d), _) => (Some(d), STRUCTURE_FILE.to_string()),
@@ -609,7 +610,6 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
         let doc_file = roots.iter().find(|rel| input.lifts[**rel].module_description.is_some()).or(roots.first());
         let key = comp.patterns.iter().map(|p| p.strip_suffix("/**").unwrap_or(p)).find(|k| s.components.contains_key(*k));
         let doc = doc_file.and_then(|rel| input.lifts[*rel].module_description.clone());
-        n.decisions = doc_file.and_then(|rel| input.lifts[*rel].module_body.clone());
         // A component with no root file has no module doc to hold its
         // description; structure.toml holds it.
         let doc = match (&doc, doc_file) {
@@ -640,7 +640,6 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
         let (description, declared) =
             declared_layer(input.lifts[*f].module_description.clone(), &layers_of(&comp.container_dir));
         n.description = description;
-        n.decisions = input.lifts[*f].module_body.clone();
         doc_files.insert(id.clone(), f.to_string());
         // A file split out of its directory's component sits on that
         // directory's layer, so the style checks its imports like the rest,
@@ -1096,6 +1095,20 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
     }
     let dark_files: Vec<String> =
         file_nodes.keys().filter(|f| !reached.contains(f.as_str())).cloned().collect();
+    // The test-only projects that depend on each container: where its tests
+    // build and run.
+    let mut test_projects: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for t in input.containers.iter().filter(|c| test_containers.contains(c.dir.as_str())) {
+        for dep in &t.dep_dirs {
+            if let Some(id) = container_ids.get(dep.as_str()) {
+                let id = absorbed.get(id).cloned().unwrap_or_else(|| id.clone());
+                test_projects.entry(id).or_default().push(t.dir.clone());
+            }
+        }
+    }
+    let placed = super::decisions::place(input.decisions, &file_nodes, input.file_prints, &model);
+    committed.decisions = placed.clone();
+    model.decisions = placed;
     DerivedTree {
         fingerprint: input.fingerprint,
         committed,
@@ -1108,6 +1121,7 @@ pub fn derive_tree(input: &DeriveInput) -> DerivedTree {
         layer_exempt,
         structure_problems: problems,
         tooling,
+        test_projects,
     }
 }
 
@@ -1360,7 +1374,6 @@ fn node(id: &str, kind: Kind, name: &str, parent: Option<&str>) -> Node {
         exercised_by: Vec::new(),
         tooling: None,
         as_layer: Default::default(),
-        decisions: None,
     }
 }
 

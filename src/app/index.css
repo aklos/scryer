@@ -294,6 +294,9 @@
      push every chevron 1px out of the window (a phantom scrollbar). */
   box-shadow: 0 -1px 0 var(--border-subtle);
   user-select: none;
+  /* Never wider than the window: content that doesn't fit is clipped here
+     rather than pushing the bar out and scrolling the whole app sideways. */
+  overflow: hidden;
 }
 .pl .seg {
   display: flex;
@@ -327,6 +330,10 @@
 /* A narrowing window drops the readouts it can live without, least needed
    first: the tree's size, then the agent's model and effort, then dark files.
    The claims stay. Plain CSS, since `.pl .seg` would outrank a utility. */
+/* Following a session, its name outranks the tree's size. */
+.pl:has(.pl-follow) .pl-lg {
+  display: none;
+}
 @media (max-width: 1023.98px) {
   .pl .pl-lg {
     display: none;
@@ -409,6 +416,29 @@
   border-style: solid;
   border-width: 13px 10px 13px 0;
   border-color: transparent var(--sb) transparent transparent;
+}
+/* An icon button inside a segment (the follow's Resume and Stop): no chevron
+   of its own, a soft square on hover. */
+.pl .pl-ibtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: inherit;
+  transition: background-color 0.12s ease;
+}
+.pl .pl-ibtn:hover {
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.pl .pl-follow {
+  gap: 4px;
+  color: var(--text-secondary);
+}
+.pl .pl-follow > span {
+  margin-right: 4px;
 }
 .pl .pl-strong {
   color: var(--text);

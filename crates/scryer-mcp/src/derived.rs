@@ -273,6 +273,35 @@ pub(crate) fn file_node<'m>(tree: &DerivedTree, model: &'m ScryModel, file: &str
         .or_else(|| owner(Kind::Container))
 }
 
+/// The decision records that hold for `file` in node `id`: those covering
+/// the file, then the project-wide ones (covering no file) on the nodes
+/// above it, nearest first.
+pub(crate) fn decisions_over<'m>(model: &'m ScryModel, id: &str, file: &str) -> Vec<&'m scryer_core::Decision> {
+    use scryer_extract::derivation::decisions::covers;
+    let mut out: Vec<&scryer_core::Decision> =
+        model.decisions.iter().filter(|d| d.applies.iter().any(|g| covers(g, file))).collect();
+    let mut at = Some(id.to_string());
+    while let Some(n) = at {
+        out.extend(model.decisions.iter().filter(|d| d.node_id == n && d.applies.is_empty()));
+        at = model.nodes.iter().find(|x| x.id == n).and_then(|x| x.parent_id.clone());
+    }
+    out
+}
+
+/// A decision record as one line an agent reads: its id, title and what was
+/// decided, clipped; an outdated one says so first, before its title can
+/// read as fact.
+pub(crate) fn decision_line(d: &scryer_core::Decision) -> String {
+    let first = d.decision.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+    let stale = if d.unmatched.is_empty() { "" } else { " [stale: applies to code that is gone]" };
+    let outdated = if d.outdated { "[outdated: its code changed since it was checked; read the code before relying on it] " } else { "" };
+    if first.is_empty() {
+        format!("{outdated}{}: {}{stale}", d.id, d.title)
+    } else {
+        format!("{outdated}{}: {} — {}{stale}", d.id, d.title, crate::tools::read::clip(first, 160))
+    }
+}
+
 /// The chain from the root down to `id`, by name.
 pub(crate) fn chain(model: &ScryModel, id: &str) -> String {
     crate::helpers::breadcrumb(model, id)
@@ -311,12 +340,27 @@ pub(crate) fn stub_file(tree: &DerivedTree, node: Option<&Node>, file: &str) -> 
     if let Some(nearest) = existing.iter().max_by_key(|f| common_prefix(f, dir)) {
         return Some(nearest.to_string());
     }
-    conventional_test_file(tree, file)
+    conventional_test_file(tree, node, file)
+}
+
+/// The test-only projects that depend on the container holding `node`: where
+/// a test of its code builds and runs.
+pub(crate) fn test_projects<'t>(tree: &'t DerivedTree, node: Option<&Node>) -> &'t [String] {
+    let model = &tree.planned;
+    let mut at = node.map(|n| n.id.clone());
+    while let Some(id) = at {
+        let n = model.nodes.iter().find(|x| x.id == id);
+        if n.is_some_and(|n| n.kind == Kind::Container) {
+            return tree.test_projects.get(&id).map(Vec::as_slice).unwrap_or(&[]);
+        }
+        at = n.and_then(|n| n.parent_id.clone());
+    }
+    &[]
 }
 
 /// The conventional unit-test location for `file` by language, following the
 /// project's own `.spec`/`.test` habit for JS/TS.
-fn conventional_test_file(tree: &DerivedTree, file: &str) -> Option<String> {
+fn conventional_test_file(tree: &DerivedTree, node: Option<&Node>, file: &str) -> Option<String> {
     let (dir, stem) = (parent(file), file_stem(file));
     let at = |name: String| if dir.is_empty() { name } else { format!("{dir}/{name}") };
     let ext = file.rsplit_once('.').map(|(_, e)| e)?;
@@ -330,7 +374,9 @@ fn conventional_test_file(tree: &DerivedTree, file: &str) -> Option<String> {
         }
         "py" => at(format!("test_{stem}.py")),
         "go" => at(format!("{stem}_test.go")),
-        "cs" => at(format!("{stem}Tests.cs")),
+        // A .NET test builds only inside a test project that references the
+        // code's project; with none, there is nowhere to write it.
+        "cs" => format!("{}/{stem}Tests.cs", test_projects(tree, node).first()?),
         _ => return None,
     })
 }
@@ -478,6 +524,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         }
     }
 

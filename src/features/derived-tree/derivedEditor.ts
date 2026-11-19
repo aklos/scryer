@@ -4,8 +4,9 @@
  * rewording a claim edits its test's description, a new claim becomes a
  * todo stub in the node's test file, a description lands where it is read
  * from (a module doc's first paragraph, a manifest, `ARCHITECTURE.md`,
- * `structure.toml`), decisions are the module doc after it, and renaming
- * any node above code level sets its readable name in `structure.toml`.
+ * `structure.toml`), a decision record is its own file under
+ * `docs/decisions/`, and renaming any node above code level sets its readable
+ * name in `structure.toml`.
  * Everything structural (create, move, delete) is the code's job.
  */
 
@@ -56,12 +57,6 @@ export function makeDerivedEditor({
           shown.description = patch.description;
         } else onError("A symbol's description is its doc comment; edit it in the code.");
       }
-      if (patch.decisions !== undefined && patch.decisions !== (node.decisions ?? "")) {
-        if (node.kind !== "symbol" && node.kind !== "person" && !node.external) {
-          writes.push(run("edit_node_decisions", { nodeId, text: patch.decisions }));
-          shown.decisions = patch.decisions;
-        } else onError("Decisions live in a module doc; this node has none.");
-      }
       if (patch.claims) {
         const before = new Map((node.claims ?? []).map((r) => [r.id, r]));
         for (const r of patch.claims) {
@@ -76,6 +71,20 @@ export function makeDerivedEditor({
       }
       if (writes.length > 0)
         onWrite(Promise.all(writes), Object.keys(shown).length > 0 ? (m) => updateNode(m, nodeId, shown) : same);
+    },
+    saveDecision: (id, draft) => {
+      const write = run("save_decision", { id, ...draft });
+      // A known record shows its new words until the file is re-read; a new
+      // one has no home node until the tree is derived again.
+      onWrite(
+        write,
+        id === null
+          ? same
+          : (m) => ({ ...m, decisions: (m.decisions ?? []).map((d) => (d.id === id ? { ...d, ...draft } : d)) }),
+      );
+    },
+    deleteDecision: (id) => {
+      onWrite(run("delete_decision", { id }), (m) => ({ ...m, decisions: (m.decisions ?? []).filter((d) => d.id !== id) }));
     },
   };
 }

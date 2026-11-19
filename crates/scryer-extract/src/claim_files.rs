@@ -29,10 +29,15 @@ pub fn edit_node_description(project: &Path, node_id: &str, text: &str) -> Resul
     files::edit_node_description(project, node_id, text)
 }
 
-/// Set a node's decisions: its module doc after the first paragraph, or
-/// `ARCHITECTURE.md` after its first for the system.
-pub fn edit_node_decisions(project: &Path, node_id: &str, text: &str) -> Result<String, String> {
-    files::edit_node_decisions(project, node_id, text)
+/// Write a decision record under `docs/decisions/`: amend `id`, or number a
+/// new one when `None`. Returns the id.
+pub fn save_decision(project: &Path, id: Option<&str>, doc: &crate::derivation::decisions::DecisionDoc) -> Result<String, String> {
+    files::save_decision(project, id, doc)
+}
+
+/// Delete a decision record.
+pub fn delete_decision(project: &Path, id: &str) -> Result<(), String> {
+    files::delete_decision(project, id)
 }
 
 /// One-shot migration of the project's authored model into its code.

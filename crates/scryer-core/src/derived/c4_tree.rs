@@ -85,6 +85,12 @@ pub struct DerivedTree {
     /// dark.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tooling: BTreeMap<String, Vec<String>>,
+    /// A container id → the test-only projects that depend on it (a .NET
+    /// test project referencing its csproj, a test crate): where a test of
+    /// its code builds and runs. A container no test project depends on has
+    /// nowhere for such a test to go.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub test_projects: BTreeMap<String, Vec<String>>,
     /// What `structure.toml` declares that the tree cannot hold: a
     /// relationship end naming no node, or relating a node to its own
     /// parent or child. Reading the project fails on any.

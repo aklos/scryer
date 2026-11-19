@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 /// Bumped whenever derivation changes, so a cache from an older binary is
 /// never mistaken for current.
-pub(crate) const DERIVE_VERSION: u32 = 34;
+pub(crate) const DERIVE_VERSION: u32 = 35;
 
 thread_local! {
     static PARSER: RefCell<tree_sitter::Parser> = RefCell::new(tree_sitter::Parser::new());
@@ -85,6 +85,20 @@ pub fn derived_tree(project: &Path) -> Result<DerivedTree, String> {
     Ok(tree)
 }
 
+/// The print of the code `applies` covers as it is on disk now
+/// (`decisions::code_print`): what a decision record is checked against.
+pub fn code_print_on_disk(project: &Path, applies: &[String]) -> Option<String> {
+    use crate::derivation::decisions::{code_print, covers, file_print};
+    let prints: BTreeMap<String, String> = discovery::walk_files(project)
+        .iter()
+        .filter_map(|p| Some(p.strip_prefix(project).ok()?.to_string_lossy().replace('\\', "/")))
+        .filter(|rel| scan::is_product_code(rel) && applies.iter().any(|g| covers(g, rel)))
+        .filter_map(|rel| Some((file_print(&std::fs::read_to_string(project.join(&rel)).ok()?), rel)))
+        .map(|(print, rel)| (rel, print))
+        .collect();
+    code_print(applies, &prints)
+}
+
 /// Derive the tree without touching the cache — for reading a project that
 /// must not be written to.
 pub fn derived_tree_uncached(project: &Path) -> Result<DerivedTree, String> {
@@ -109,15 +123,17 @@ fn derive_uncached(project: &Path, files: &[PathBuf], print: u64) -> Result<Deri
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_else(|| "project".to_string());
     let ctx = context::build_context(&project_name, &containers, &parsed, &ts_aliases);
-    let lifts: BTreeMap<String, FileLift> = all_files
+    let read: Vec<(String, FileLift, String)> = all_files
         .par_iter()
         .filter(|rel| scan::is_product_code(rel))
         .filter_map(|rel| {
             let source = std::fs::read_to_string(project.join(rel)).ok()?;
             let lift = PARSER.with(|p| claims::lift_file(rel, &source, &mut p.borrow_mut()));
-            Some((rel.clone(), lift))
+            Some((rel.clone(), lift, crate::derivation::decisions::file_print(&source)))
         })
         .collect();
+    let file_prints: BTreeMap<String, String> = read.iter().map(|(rel, _, print)| (rel.clone(), print.clone())).collect();
+    let lifts: BTreeMap<String, FileLift> = read.into_iter().map(|(rel, lift, _)| (rel, lift)).collect();
     let styles = scryer_core::load_styles(project);
     let manifest_descriptions: BTreeMap<String, (String, String)> = ctx
         .containers
@@ -125,6 +141,11 @@ fn derive_uncached(project: &Path, files: &[PathBuf], print: u64) -> Result<Deri
         .filter_map(|c| discovery::manifest_description(project, &c.dir).map(|d| (c.dir.clone(), d)))
         .collect();
     let architecture = std::fs::read_to_string(project.join(crate::derivation::ARCHITECTURE_FILE)).ok();
+    let decisions: BTreeMap<String, String> = all_files
+        .iter()
+        .filter(|rel| crate::derivation::decisions::is_decision_file(rel))
+        .filter_map(|rel| Some((rel.clone(), std::fs::read_to_string(project.join(rel)).ok()?)))
+        .collect();
     let mut tree = derive_tree(&DeriveInput {
         project_name: &ctx.project_name,
         containers: &ctx.containers,
@@ -137,6 +158,8 @@ fn derive_uncached(project: &Path, files: &[PathBuf], print: u64) -> Result<Deri
         styles: &styles,
         manifest_descriptions: &manifest_descriptions,
         architecture: architecture.as_deref(),
+        decisions: &decisions,
+        file_prints: &file_prints,
         fingerprint: print,
     });
     if let Some(problem) = tree.structure_problems.first() {

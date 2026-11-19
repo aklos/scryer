@@ -39,7 +39,7 @@ pub struct ScryerServer {
 impl ScryerServer {
     pub fn new() -> Self {
         let tool_router =
-            Self::tool_router_read() + Self::tool_router_testing() + Self::tool_router_comments() + Self::tool_router_show();
+            Self::tool_router_read() + Self::tool_router_testing() + Self::tool_router_comments() + Self::tool_router_decisions() + Self::tool_router_show();
         let tools = tool_router
             .list_all()
             .into_iter()
@@ -262,7 +262,8 @@ mod surface {
     }
 
     /// The daily set and nothing else: reads of the derived tree, the test
-    /// loop, the comment threads, and pointing the app at a node.
+    /// loop, the comment threads, decision records, and pointing the app at
+    /// a node.
     #[test]
     fn the_surface_is_the_daily_set() {
         let mut names: Vec<String> = descriptions().into_iter().map(|(n, _)| n).collect();
@@ -273,6 +274,7 @@ mod surface {
                 "close_probe",
                 "comment",
                 "comments",
+                "decide",
                 "get_test_radius",
                 "ingest_mutation_report",
                 "ingest_test_report",
@@ -320,7 +322,7 @@ mod surface {
     /// numbers here in the same change that adds the text.
     #[test]
     fn instructions_and_descriptions_stay_within_budget() {
-        assert!(INSTRUCTIONS.len() <= 1_800, "instructions are {} chars (budget 1800)", INSTRUCTIONS.len());
+        assert!(INSTRUCTIONS.len() <= 1_860, "instructions are {} chars (budget 1860)", INSTRUCTIONS.len());
         let descs = descriptions();
         let total: usize = descs.iter().map(|(_, d)| d.len()).sum();
         assert!(total <= 4_500, "descriptions total {total} chars (budget 4500)");

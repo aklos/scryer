@@ -2,7 +2,7 @@
  * Following an agent session, as pure rules: where the session is working (the node of its latest claim step or
  * edit in a component), when the view may move there (once that node has held for the settle time, so a burst of
  * edits across files never makes the view twitch), what pauses it (going elsewhere yourself, accepting an agent's
- * show) and which sessions the app offers to follow.
+ * show), that it outlasts the session's turns, and which sessions the app offers to follow.
  *
  * Follow is mechanical and nothing else: an agent's `show` is a separate, explicit act that pauses any follow and
  * takes the developer where the agent wants to talk. A paused follow resumes only when the developer says so.
@@ -44,6 +44,12 @@ export function dueMove({
   return now - since >= SETTLE_MS ? target : null;
 }
 
+/** Whether a sessions read says the followed `session` is gone. Between turns a session is idle, not gone: the
+ *  follow waits for its next turn. No read yet says nothing. */
+export function followGone(read: { sessions: Pick<LoggedSession, "session">[] } | null | undefined, session: string): boolean {
+  return !!read && !read.sessions.some((s) => s.session === session);
+}
+
 export type FollowState = { session: string; paused: boolean } | null;
 
 export type FollowAction =
@@ -54,7 +60,7 @@ export type FollowAction =
   | { type: "show" }
   | { type: "resume" }
   | { type: "stop" }
-  /** The followed session stopped being live. */
+  /** The followed session is gone from the project's sessions. */
   | { type: "ended" };
 
 export function followReducer(s: FollowState, a: FollowAction): FollowState {

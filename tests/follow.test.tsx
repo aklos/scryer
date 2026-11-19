@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   dueMove,
+  followGone,
   followReducer,
   followTarget,
   offerFor,
@@ -49,7 +50,14 @@ describe("follow", () => {
     expect(followReducer(null, { type: "show" })).toBeNull();
   });
 
-  it("If the followed session stops being live, then stops following", () => {
+  it("While the followed session is between turns, keeps following it", () => {
+    const read = { sessions: [{ session: "s1", live: false }] };
+    expect(followGone(read, "s1")).toBe(false);
+    expect(followGone(null, "s1"), "no read yet").toBe(false);
+  });
+
+  it("If the followed session is gone from the project's sessions, then stops following, silently", () => {
+    expect(followGone({ sessions: [{ session: "s2", live: true }] }, "s1")).toBe(true);
     expect(followReducer({ session: "s1", paused: true }, { type: "ended" })).toBeNull();
     expect(followReducer({ session: "s1", paused: false }, { type: "stop" })).toBeNull();
   });
@@ -68,17 +76,26 @@ describe("follow", () => {
 });
 
 describe("follow bar", () => {
-  const bar = (paused: boolean): FollowBar => ({ title: "“fix export”", paused, onResume: () => {}, onStop: () => {} });
+  const bar = (paused: boolean, idle = false): FollowBar => ({ title: "“fix export”", paused, idle, onResume: () => {}, onStop: () => {} });
 
   it("While following, names the session and offers to stop; while paused, offers Resume", () => {
     const live = renderToStaticMarkup(<FollowSegments follow={bar(false)} />);
     expect(live).toContain("fix export");
-    expect(live).toContain("stop");
-    expect(live).not.toContain("resume");
+    expect(live).toContain('aria-label="stop"');
+    expect(live).not.toContain('aria-label="resume"');
     const paused = renderToStaticMarkup(<FollowSegments follow={bar(true)} />);
-    expect(paused).toContain("paused");
-    expect(paused).toContain("resume");
-    expect(paused).toContain("stop");
+    expect(paused).toContain('aria-label="paused"');
+    expect(paused).toContain('aria-label="resume"');
+    expect(paused).toContain('aria-label="stop"');
+  });
+
+  it("While the followed session is between turns, shows it idle rather than working", () => {
+    const working = renderToStaticMarkup(<FollowSegments follow={bar(false)} />);
+    expect(working).toContain("animate-pulse");
+    const idle = renderToStaticMarkup(<FollowSegments follow={bar(false, true)} />);
+    expect(idle).not.toContain("animate-pulse");
+    expect(idle).toContain('aria-label="idle"');
+    expect(idle).toContain('aria-label="stop"');
   });
 });
 

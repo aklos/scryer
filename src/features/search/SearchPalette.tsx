@@ -1,7 +1,8 @@
 /**
  * Global search palette (Ctrl/Cmd+K). Unlike the left tree's name-only filter,
  * this searches every node's content — name, technology, description, claims
- * and their decisions, schema properties — plus link labels,
+ * and their decisions, the decision records living on it, schema properties —
+ * plus link labels,
  * and surfaces WHERE each match landed with a highlighted snippet. Name matches
  * rank first, then content by field. Keyboard: arrows to move, Enter to open,
  * Esc to close.
@@ -10,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { createPortal } from "react-dom";
 import { Link2, Search, type LucideProps } from "lucide-react";
-import type { ScryModel, Node } from "../../entities/model/viewmodel";
+import type { Decision, ScryModel, Node } from "../../entities/model/viewmodel";
 import { kindIcon, typeTag } from "../../entities/model/kindIcon";
 import { stripMarkup } from "../../entities/model/markup";
 import { lookupIcon } from "./IconPicker";
@@ -42,13 +43,17 @@ interface Field {
   text: string;
 }
 
-function nodeFields(n: Node): Field[] {
+function nodeFields(n: Node, decisions: Decision[]): Field[] {
   const f: Field[] = [{ label: null, rank: 0, text: n.name || "" }];
   if (n.technology) f.push({ label: "Technology", rank: 1, text: n.technology });
   if (n.description) f.push({ label: "Description", rank: 2, text: n.description });
   for (const r of n.claims ?? []) {
     if (r.statement) f.push({ label: "Claim", rank: 3, text: stripMarkup(r.statement) });
     if (r.decisions) f.push({ label: "Decisions", rank: 4, text: r.decisions });
+  }
+  for (const d of decisions) {
+    f.push({ label: "Decision", rank: 4, text: d.title });
+    for (const text of [d.context, d.decision, d.consequences]) if (text) f.push({ label: "Decision", rank: 4, text });
   }
   for (const p of n.properties ?? []) {
     if (p.label) f.push({ label: "Property", rank: 5, text: p.label });
@@ -152,9 +157,11 @@ export function SearchPalette({
     };
 
     const out: Hit[] = [];
+    const decisionsOf = new Map<string, Decision[]>();
+    for (const d of model.decisions ?? []) decisionsOf.set(d.nodeId, [...(decisionsOf.get(d.nodeId) ?? []), d]);
     for (const n of model.nodes) {
       // Empty query: name-only listing, like a jump palette.
-      const match = q ? bestMatch(nodeFields(n), q) : { label: null, rank: 0, text: n.name || "" };
+      const match = q ? bestMatch(nodeFields(n, decisionsOf.get(n.id) ?? []), q) : { label: null, rank: 0, text: n.name || "" };
       if (!match) continue;
       out.push({
         key: `n:${n.id}`,

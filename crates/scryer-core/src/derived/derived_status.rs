@@ -427,7 +427,6 @@ mod tests {
             exercised_by: Vec::new(),
             tooling: None,
             as_layer: Default::default(),
-            decisions: None,
         }
     }
 
@@ -497,6 +496,7 @@ mod tests {
             }],
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         }
     }
 

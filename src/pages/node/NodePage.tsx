@@ -474,11 +474,8 @@ function NodePageBody(props: PageProps & { node: Node }) {
                 <DecisionsSection
                   node={node}
                   model={model}
-                  // Decisions live in a module doc (ARCHITECTURE.md for the
-                  // system); a person or external has none.
+                  // A decision applies to code; a person or external has none.
                   editor={node.kind !== "person" && !node.external ? editor : undefined}
-                  editing={ed.isEditing("decisions")}
-                  onToggle={() => ed.toggle("decisions")}
                   onSelectNode={onSelectNode}
                 />
               )}

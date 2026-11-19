@@ -162,7 +162,6 @@ mod tests {
             exercised_by: Vec::new(),
             tooling: None,
             as_layer: Default::default(),
-            decisions: None,
         });
         let tree = DerivedTree {
             structure_problems: Vec::new(),
@@ -176,6 +175,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         write_derived_tree_at(&r, &tree).unwrap();
         assert_eq!(read_derived_tree_at(&r).unwrap().fingerprint, 7);
@@ -225,6 +225,7 @@ mod tests {
             style_violations: Vec::new(),
             layer_exempt: Vec::new(),
             tooling: Default::default(),
+            test_projects: Default::default(),
         };
         write_derived_tree_at(&r, &tree).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();

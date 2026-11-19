@@ -4,9 +4,8 @@
 //! it is read from and its decisions into its module doc.
 
 use crate::claim_text::{
-    insert_stub, lift_file, rewrite_description, set_module_body, set_module_summary, snake_name, split_concerns, ClaimSite,
+    insert_stub, lift_file, rewrite_description, set_module_summary, snake_name, split_concerns, ClaimSite,
 };
-use crate::lang;
 use crate::derivation::{set_section_field, Structure, ARCHITECTURE_FILE, STRUCTURE_FILE};
 use crate::tree_from_disk::{derived_tree, read_structure};
 use scryer_core::derived_tree::DerivedTree;
@@ -92,13 +91,15 @@ pub fn stub_target(tree: &DerivedTree, node_id: &str) -> Result<String, String> 
         .map(|(f, _)| f.as_str())
         .collect();
     let ext = commonest(files.iter().map(|f| f.rsplit('.').next().unwrap_or(""))).unwrap_or_default();
-    // .NET tests live in a test project: the one this container's claims use.
-    let cs_dir = || {
+    // .NET tests live in a test project: the one this container's claims
+    // use, else one that references it. With none, a test would never build.
+    let cs_dir = || -> Result<String, String> {
         tree.claims
             .iter()
             .filter(|c| c.file.ends_with(".cs") && in_subtree(tree, &container.id, &c.node_id))
             .find_map(|c| c.file.rsplit_once('/').map(|(d, _)| d.to_string()))
-            .unwrap_or_else(|| format!("tests/{}.Tests", pascal(&container.name)))
+            .or_else(|| tree.test_projects.get(&container.id).and_then(|t| t.first().cloned()))
+            .ok_or_else(|| format!("no test project references {}: add one before writing its tests", container.name))
     };
     let stem = snake_name(&n.name).replace('_', "-");
     // Ruby keeps tests in spec/ (RSpec) or test/ (Minitest): whichever this
@@ -122,7 +123,7 @@ pub fn stub_target(tree: &DerivedTree, node_id: &str) -> Result<String, String> 
                 join(&format!("{dir}/integration{suffix}.rb"))
             }
             "php" => join(&format!("tests/{}IntegrationTest.php", pascal(&n.name))),
-            "cs" => format!("{}/{}IntegrationTests.cs", cs_dir(), pascal(&n.name)),
+            "cs" => format!("{}/{}IntegrationTests.cs", cs_dir()?, pascal(&n.name)),
             "tsx" | "ts" | "mts" => join(&format!("tests/{stem}.test.ts")),
             _ => join(&format!("tests/{stem}.test.js")),
         });
@@ -162,7 +163,7 @@ pub fn stub_target(tree: &DerivedTree, node_id: &str) -> Result<String, String> 
             join(&format!("{dir}/{}{suffix}.rb", snake_name(&n.name)))
         }
         "php" => join(&format!("tests/{}Test.php", pascal(&n.name))),
-        "cs" => format!("{}/{}Tests.cs", cs_dir(), pascal(&n.name)),
+        "cs" => format!("{}/{}Tests.cs", cs_dir()?, pascal(&n.name)),
         "tsx" | "ts" | "mts" | "cts" => beside(&format!("{}.test.ts", n.name)),
         _ => beside(&format!("{}.test.js", n.name)),
     })
@@ -343,23 +344,47 @@ pub fn edit_node_description(project: &Path, node_id: &str, text: &str) -> Resul
     Ok(file)
 }
 
-/// Set a node's decisions: its module doc after the first paragraph, or
-/// `ARCHITECTURE.md` after its first for the system. Returns the file.
-pub fn edit_node_decisions(project: &Path, node_id: &str, text: &str) -> Result<String, String> {
-    let tree = derived_tree(project)?;
-    node(&tree, node_id)?;
-    let file = tree.doc_files.get(node_id).cloned().unwrap_or_default();
-    let code = lang::language_for_ext(lang::ext_of(Path::new(&file)).unwrap_or_default()).is_some();
-    let source = std::fs::read_to_string(project.join(&file)).unwrap_or_default();
-    let edited = if file == ARCHITECTURE_FILE {
-        set_markdown_part(&source, None, Some(text.trim()))?
-    } else if code {
-        set_module_body(&file, &source, text)?
-    } else {
-        return Err("decisions live in a module doc; this node has none to hold them".into());
+/// Write a decision record: `id` names an existing or a chosen record and
+/// overwrites it; `None` numbers a new one after the highest. Returns the
+/// id. Writing a record checks it against its code as it is now.
+pub fn save_decision(project: &Path, id: Option<&str>, doc: &crate::derivation::decisions::DecisionDoc) -> Result<String, String> {
+    use crate::derivation::decisions::{next_id, render, DecisionDoc, DECISIONS_DIR};
+    if doc.title.trim().is_empty() {
+        return Err("a decision needs a title".into());
+    }
+    let id = match id {
+        Some(id) if !id.is_empty() && !id.contains(['/', '\\']) && !id.starts_with('.') => id.to_string(),
+        Some(id) => return Err(format!("'{id}' is not a decision id")),
+        None => next_id(&doc.title, &decision_ids(project)),
     };
-    write_project_file(project, &file, &edited)?;
-    Ok(file)
+    // Writing a record is checking it against its code as it is now.
+    let doc = DecisionDoc { checked: crate::tree_from_disk::code_print_on_disk(project, &doc.applies), ..doc.clone() };
+    write_project_file(project, &format!("{DECISIONS_DIR}/{id}.md"), &render(&doc))?;
+    Ok(id)
+}
+
+/// Delete a decision record.
+pub fn delete_decision(project: &Path, id: &str) -> Result<(), String> {
+    use crate::derivation::decisions::DECISIONS_DIR;
+    if id.is_empty() || id.contains(['/', '\\']) || id.starts_with('.') {
+        return Err(format!("'{id}' is not a decision id"));
+    }
+    let path = project.join(DECISIONS_DIR).join(format!("{id}.md"));
+    std::fs::remove_file(&path).map_err(|e| format!("no decision '{id}': {e}"))
+}
+
+/// The ids of the records on disk.
+fn decision_ids(project: &Path) -> Vec<String> {
+    use crate::derivation::decisions::{is_decision_file, DECISIONS_DIR};
+    std::fs::read_dir(project.join(DECISIONS_DIR))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            is_decision_file(&format!("{DECISIONS_DIR}/{name}")).then(|| name.trim_end_matches(".md").to_string())
+        })
+        .collect()
 }
 
 /// A markdown file with its first paragraph (under any title heading) or
@@ -499,9 +524,9 @@ mod tests {
         assert_eq!(target("hull/src/main/kotlin/space/hull/Plate.kt"), "hull/src/test/kotlin/space/hull/PlateTest.kt");
     }
 
-    /// When a description or decisions are edited, they land where they are read from (a module doc, a manifest, ARCHITECTURE.md, structure.toml) and read back on the next derive.
+    /// When a description is edited, it lands where it is read from (a module doc, a manifest, ARCHITECTURE.md, structure.toml) and reads back on the next derive.
     #[test]
-    fn descriptions_and_decisions_land_where_they_are_read() {
+    fn descriptions_land_where_they_are_read() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
         write(d, "Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\ndescription = \"Old.\"\n");
@@ -510,22 +535,54 @@ mod tests {
         write(d, ".scryer/structure.toml", "[system]\npersons = [\"dev\"]\n");
         let id = |name: &str| derived_tree(d).unwrap().planned.nodes.iter().find(|n| n.name == name).unwrap().id.clone();
         let system = derived_tree(d).unwrap().planned.nodes.iter().find(|n| n.kind == Kind::System).unwrap().id.clone();
-        assert!(edit_node_decisions(d, &system, "One store.").is_err(), "decisions follow a description");
         assert_eq!(edit_node_description(d, &system, "Keeps drafts safe.").unwrap(), "ARCHITECTURE.md");
-        edit_node_decisions(d, &system, "One store, no sync.").unwrap();
         assert_eq!(edit_node_description(d, &id("core"), "The draft core.").unwrap(), "Cargo.toml");
         edit_node_description(d, &id("dev"), "Writes drafts.").unwrap();
-        assert_eq!(edit_node_decisions(d, &id("store"), "Append-only.").unwrap(), "src/store.rs");
         let tree = derived_tree(d).unwrap();
         let by = |name: &str| tree.planned.nodes.iter().find(|n| n.name == name).unwrap();
         let sys = tree.planned.nodes.iter().find(|n| n.kind == Kind::System).unwrap();
-        assert_eq!((sys.description.as_deref(), sys.decisions.as_deref()), (Some("Keeps drafts safe."), Some("One store, no sync.")));
+        assert_eq!(sys.description.as_deref(), Some("Keeps drafts safe."));
         assert_eq!(by("core").description.as_deref(), Some("The draft core."));
         assert_eq!(by("dev").description.as_deref(), Some("Writes drafts."));
-        assert_eq!((by("store").description.as_deref(), by("store").decisions.as_deref()), (Some("Stores drafts."), Some("Append-only.")));
-        assert!(edit_node_decisions(d, &id("dev"), "x").is_err(), "a person has no module doc for decisions");
+        assert_eq!(by("store").description.as_deref(), Some("Stores drafts."));
         let json = set_json_description("{\n  \"name\": \"web\",\n  \"description\": \"Old \\\"one\\\"\"\n}\n", "New.").unwrap();
         assert_eq!(json, "{\n  \"name\": \"web\",\n  \"description\": \"New.\"\n}\n");
+    }
+
+    /// When a decision is saved, it is written as a numbered record that reads back on the node it applies to, outdated once its code changes; saved again under its id it is amended and checked again, and deleted it is gone.
+    #[test]
+    fn saves_amends_and_deletes_decision_records() {
+        use crate::derivation::decisions::DecisionDoc;
+        let dir = tempfile::tempdir().unwrap();
+        let d = dir.path();
+        write(d, "Cargo.toml", "[package]\nname = \"core\"\nversion = \"0.1.0\"\n");
+        write(d, "src/lib.rs", "pub mod store;\n");
+        write(d, "src/store.rs", "//! Stores drafts.\npub fn put() {}\n");
+        let doc = DecisionDoc {
+            title: "Append only".into(),
+            applies: vec!["src/store.rs".into()],
+            context: "Rewrites lost drafts.".into(),
+            decision: "Never rewrite a row.".into(),
+            consequences: String::new(),
+            checked: None,
+        };
+        let id = save_decision(d, None, &doc).unwrap();
+        assert_eq!(id, "0001-append-only");
+        assert_eq!(save_decision(d, None, &DecisionDoc { title: "Second".into(), ..doc.clone() }).unwrap(), "0002-second");
+        let tree = derived_tree(d).unwrap();
+        let store = tree.planned.nodes.iter().find(|n| n.name == "store").unwrap();
+        let placed = tree.planned.decisions.iter().find(|x| x.id == id).unwrap();
+        assert_eq!((placed.node_id.as_str(), placed.decision.as_str()), (store.id.as_str(), "Never rewrite a row."));
+        assert!(!placed.outdated, "a record just written is checked against its code");
+        write(d, "src/store.rs", "//! Stores drafts.\npub fn put() { rewrite() }\n");
+        assert!(derived_tree(d).unwrap().planned.decisions.iter().find(|x| x.id == id).unwrap().outdated, "its code changed since");
+        save_decision(d, Some(&id), &DecisionDoc { decision: "Rows are immutable.".into(), ..doc.clone() }).unwrap();
+        let tree = derived_tree(d).unwrap();
+        let amended = tree.planned.decisions.iter().find(|x| x.id == id).unwrap();
+        assert_eq!((amended.decision.as_str(), amended.outdated), ("Rows are immutable.", false), "amending it checks it again");
+        delete_decision(d, &id).unwrap();
+        assert!(derived_tree(d).unwrap().planned.decisions.iter().all(|x| x.id != id));
+        assert!(delete_decision(d, "../Cargo").is_err() && save_decision(d, Some("../x"), &doc).is_err());
     }
 
     /// When the system, a person, an external, a container or a component is

@@ -12,7 +12,7 @@
  */
 
 import type { CSSProperties } from "react";
-import { Eye, Loader2, Pause, Play, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Play, X } from "lucide-react";
 import { AgentMark } from "../../shared/ui/pagekit";
 import type { AgentSession } from "../../features/agent-launch/useAgentSession";
 import { darkBoundaries, type ModelHealthReport } from "../../entities/model/health";
@@ -40,6 +40,8 @@ export interface FollowBar {
   now?: string;
   /** Paused: you went elsewhere, or accepted an agent's show. */
   paused: boolean;
+  /** Between turns: followed still, waiting for its next one. */
+  idle?: boolean;
   onResume: () => void;
   onStop: () => void;
 }
@@ -184,52 +186,53 @@ export function Powerline({ model, agent, health, launch, onOpenSpecial, onOpenS
   );
 }
 
-/** The followed session on the bar's right: its name, live or paused, then Resume while paused and Stop. */
+/** The followed session on the bar's right, as one segment: an icon for its state (a pulsing eye while it works,
+ *  a still one between turns, struck out while paused: always an eye, so it never reads as a button), its name, then Resume while paused and Stop as icon buttons.
+ *  Its name gives way first when the bar is tight, never the buttons. */
 export function FollowSegments({ follow }: { follow: FollowBar }) {
   return (
-    <>
-      <div
-        className="rseg r-agent min-w-0"
-        style={sb("color-mix(in srgb, var(--color-violet-500) 14%, var(--surface-active))")}
+    <div
+      className="rseg pl-follow min-w-0"
+      style={sb("color-mix(in srgb, var(--color-violet-500) 14%, var(--surface-active))")}
+    >
+      <span
+        className="flex min-w-0 items-center gap-1.5"
         title={
           follow.paused
             ? `Paused following ${follow.title}: resume to go back to where it works`
-            : `Following ${follow.title}: the wiki and map go where it works`
+            : follow.idle
+              ? `Following ${follow.title}: idle between turns, the view moves again when it works`
+              : `Following ${follow.title}: the wiki and map go where it works`
         }
       >
         {follow.paused ? (
-          <Pause className="h-3 w-3 shrink-0" />
+          <EyeOff aria-label="paused" className="h-3 w-3 shrink-0 text-violet-600 opacity-60 dark:text-violet-400" />
         ) : (
-          <>
-            <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-violet-600 dark:bg-violet-400" />
-            <Eye className="h-3 w-3 shrink-0" />
-          </>
+          <Eye
+            aria-label={follow.idle ? "idle" : "working"}
+            className={`h-3 w-3 shrink-0 text-violet-600 dark:text-violet-400 ${follow.idle ? "opacity-60" : "animate-pulse"}`}
+          />
         )}
-        {follow.paused && <span className="shrink-0">paused</span>}
-        <span className="min-w-0 max-w-[24ch] truncate">{follow.title}</span>
-      </div>
+        <span
+          className={`min-w-0 max-w-[24ch] truncate ${follow.paused || follow.idle ? "text-[var(--text-secondary)]" : "text-[var(--text)]"}`}
+        >
+          {follow.title}
+        </span>
+      </span>
       {follow.paused && (
         <button
           type="button"
           onClick={follow.onResume}
-          className="rseg"
-          style={sb("color-mix(in srgb, var(--color-violet-500) 9%, var(--surface-canvas))")}
-          title="Go back to where the session works, and follow it again"
+          className="pl-ibtn"
+          aria-label="resume"
+          title="Resume: go back to where the session works, and follow it again"
         >
-          <Play className="h-3 w-3" />
-          resume
+          <Play className="h-2.5 w-2.5" fill="currentColor" />
         </button>
       )}
-      <button
-        type="button"
-        onClick={follow.onStop}
-        className="rseg"
-        style={sb("color-mix(in srgb, var(--text) 9%, var(--surface-canvas))")}
-        title="Stop following"
-      >
-        <X className="h-3 w-3" />
-        stop
+      <button type="button" onClick={follow.onStop} className="pl-ibtn" aria-label="stop" title="Stop following">
+        <X className="h-3 w-3" strokeWidth={2.5} />
       </button>
-    </>
+    </div>
   );
 }

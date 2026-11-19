@@ -1,14 +1,14 @@
 /**
  * Following an agent session in the app: while it runs and isn't paused, the view goes where the session works,
  * once the spot has settled. Going elsewhere yourself or accepting an agent's show pauses it; Resume goes back to
- * where the session is now; the session ending stops it. Also offers, once per session, to follow a session that
+ * where the session is now; between turns the follow waits, idle; it stops when you stop it or the session is gone. Also offers, once per session, to follow a session that
  * starts working here. The rules are in `follow.ts`.
  */
 
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { dueMove, followReducer, followTarget, offerFor, SETTLE_MS, type SessionBrief } from "./follow";
+import { dueMove, followGone, followReducer, followTarget, offerFor, SETTLE_MS, type SessionBrief } from "./follow";
 import { RECENT_SECS, useSessions, type LoggedSession } from "./useSessions";
 
 export function useFollow({
@@ -16,7 +16,6 @@ export function useFollow({
   selectedId,
   hasNode,
   onMove,
-  onEnded,
 }: {
   projectPath: string | null;
   /** The node the view has selected: a change the follow didn't make is the developer going elsewhere. */
@@ -25,8 +24,6 @@ export function useFollow({
   hasNode: (id: string) => boolean;
   /** Take the view to the node, keeping the view (map or wiki) the developer is in. */
   onMove: (node: string, session: LoggedSession) => void;
-  /** The followed session stopped being live. */
-  onEnded: (s: LoggedSession) => void;
 }) {
   const [state, dispatch] = useReducer(followReducer, null);
   const [since, setSince] = useState(0);
@@ -85,14 +82,11 @@ export function useFollow({
     dispatch({ type: "stop" });
   }, []);
 
-  // Only a read that has the session can say it ended.
-  const ended = !!data && !!state && (!session || !session.live);
+  // A turn ending is not the session ending: only a read without the session stops the follow.
+  const gone = !!state && followGone(data, state.session);
   useEffect(() => {
-    if (!ended) return;
-    dispatch({ type: "ended" });
-    if (session) onEnded(session);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per end, with the session as last read
-  }, [ended]);
+    if (gone) dispatch({ type: "ended" });
+  }, [gone]);
 
   // Offers: a session that starts working here, once each.
   const [offer, setOffer] = useState<SessionBrief | null>(null);

@@ -109,11 +109,26 @@ pub(crate) fn edit_node_description(cwd: String, node_id: String, text: String) 
     scryer_extract::claim_files::edit_node_description(std::path::Path::new(&cwd), &node_id, &text)
 }
 
-/// Set a node's decisions: its module doc after the first paragraph, or
-/// `ARCHITECTURE.md` after its first for the system.
+/// Write a decision record under `docs/decisions/`: amend `id`, or number a
+/// new one when it is null. Returns the id.
 #[tauri::command]
-pub(crate) fn edit_node_decisions(cwd: String, node_id: String, text: String) -> Result<String, String> {
-    scryer_extract::claim_files::edit_node_decisions(std::path::Path::new(&cwd), &node_id, &text)
+pub(crate) fn save_decision(
+    cwd: String,
+    id: Option<String>,
+    title: String,
+    applies: Vec<String>,
+    context: String,
+    decision: String,
+    consequences: String,
+) -> Result<String, String> {
+    let doc = scryer_extract::derivation::decisions::DecisionDoc { title, applies, context, decision, consequences, checked: None };
+    scryer_extract::claim_files::save_decision(std::path::Path::new(&cwd), id.as_deref(), &doc)
+}
+
+/// Delete a decision record.
+#[tauri::command]
+pub(crate) fn delete_decision(cwd: String, id: String) -> Result<(), String> {
+    scryer_extract::claim_files::delete_decision(std::path::Path::new(&cwd), &id)
 }
 
 /// Every comment thread in the project, open ones first, across its live

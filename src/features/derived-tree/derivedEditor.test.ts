@@ -23,15 +23,24 @@ describe("derivedEditor", () => {
 });
 
 describe("derivedEditor decisions", () => {
-  it("When decisions are edited, writes them after the description in the node's module doc", () => {
+  it("When a decision record is saved or deleted, writes or removes its file and shows the change until it is re-read", () => {
     invoke.mockClear();
-    const model = { nodes: [node("app", "container"), node("dev", "person")] } as ScryModel;
-    const onError = vi.fn();
-    const editor = makeDerivedEditor({ projectPath: "/p", model, onWrite: () => {}, onError });
-    editor.updateNode("app", { decisions: "- Chose a grid." });
-    editor.updateNode("dev", { decisions: "x" });
-    expect(invoke.mock.calls.filter(([cmd]) => cmd === "edit_node_decisions").map(([, a]) => a?.nodeId)).toEqual(["app"]);
-    expect(onError).toHaveBeenCalledOnce();
+    const rec = { id: "0001-grid", file: "docs/decisions/0001-grid.md", title: "Grid", applies: [], context: "", decision: "A grid.", consequences: "", nodeId: "sys" };
+    const model = { nodes: [node("sys", "system")], decisions: [rec] } as unknown as ScryModel;
+    const onWrite = vi.fn<(write: Promise<unknown>, apply: (m: ScryModel) => ScryModel) => void>();
+    const editor = makeDerivedEditor({ projectPath: "/p", model, onWrite, onError: () => {} });
+    const draft = { title: "Grid, not force", applies: [], context: "", decision: "A grid.", consequences: "" };
+    editor.saveDecision("0001-grid", draft);
+    editor.saveDecision(null, { ...draft, title: "New" });
+    editor.deleteDecision("0001-grid");
+    expect(invoke.mock.calls.map(([cmd, a]) => [cmd, a?.id])).toEqual([
+      ["save_decision", "0001-grid"],
+      ["save_decision", null],
+      ["delete_decision", "0001-grid"],
+    ]);
+    const [saved, , deleted] = onWrite.mock.calls.map(([, apply]) => apply(model));
+    expect(saved!.decisions![0]!.title).toBe("Grid, not force");
+    expect(deleted!.decisions).toEqual([]);
   });
 });
 

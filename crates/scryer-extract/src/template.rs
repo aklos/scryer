@@ -2,8 +2,8 @@
 //! its code. [domain]
 //!
 //! A template holds what the model says and the code only carries: each
-//! container's packaging, style and layers, each component's job, layer and
-//! decisions, and each claim. Symbols, links and status are left out; they
+//! container's packaging, style and layers, each component's job and layer,
+//! and each claim with its decisions. Symbols, links and status are left out; they
 //! are what an agent builds and the claims verify. What a template holds is
 //! exactly what survives a round trip: scaffolded into an empty directory
 //! and derived again, it gives back the same template. Anything that would
@@ -72,8 +72,6 @@ pub struct TemplateContainer {
     pub layers: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decisions: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claims: Vec<TemplateClaim>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -88,8 +86,6 @@ pub struct TemplateComponent {
     pub layer: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub decisions: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claims: Vec<TemplateClaim>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -136,7 +132,6 @@ pub fn template_of(tree: &DerivedTree, structure: &Structure, root: &str) -> Res
         let mut t = container(tree, structure, c)?;
         if root.kind == Kind::Component {
             t.description = None;
-            t.decisions = None;
             t.claims.clear();
             t.components = vec![shell_path(tree, root)];
         }
@@ -283,7 +278,6 @@ fn container(tree: &DerivedTree, structure: &Structure, c: &Node) -> Result<Temp
         style: c.style.clone(),
         layers: config.map(|k| k.layers.clone()).unwrap_or_default(),
         description: c.description.clone(),
-        decisions: c.decisions.clone(),
         claims: claims(tree, &c.id),
         components: components(tree, &c.id),
     })
@@ -299,7 +293,6 @@ fn components(tree: &DerivedTree, parent: &str) -> Vec<TemplateComponent> {
             name: n.name.clone(),
             layer: n.layer.clone(),
             description: n.description.clone(),
-            decisions: n.decisions.clone(),
             claims: claims(tree, &n.id),
             components: components(tree, &n.id),
         })
@@ -314,7 +307,6 @@ fn shell_path(tree: &DerivedTree, n: &Node) -> TemplateComponent {
         name: n.name.clone(),
         layer: n.layer.clone(),
         description: n.description.clone(),
-        decisions: n.decisions.clone(),
         claims: claims(tree, &n.id),
         components: components(tree, &n.id),
     };
@@ -324,7 +316,6 @@ fn shell_path(tree: &DerivedTree, n: &Node) -> TemplateComponent {
             name: parent.name.clone(),
             layer: parent.layer.clone(),
             description: None,
-            decisions: None,
             claims: Vec::new(),
             components: vec![t],
         };
@@ -458,7 +449,6 @@ mod tests {
             name: name.into(),
             layer: Some(layer.into()),
             description: Some(description.into()),
-            decisions: None,
             claims: claims.iter().map(|c| claim(c, ClaimLevel::Component)).collect(),
             components: Vec::new(),
         }
@@ -482,7 +472,6 @@ mod tests {
                 style: Some("hexagonal".into()),
                 layers: vec!["domain".into(), "infrastructure".into()],
                 description: Some("Keeps a ledger of entries.".into()),
-                decisions: Some("Every LEDGER entry is immutable.".into()),
                 claims: vec![posted],
                 components: vec![
                     component(
@@ -491,16 +480,13 @@ mod tests {
                         "An account's balance, from its entries.",
                         &["Sums the entries", "If an entry overflows, then refuses the posting"],
                     ),
-                    TemplateComponent {
-                        decisions: Some("Ledger rows are append-only.".into()),
-                        ..component("entry_store", "infrastructure", "Stores ledger entries.", &["Puts an entry"])
-                    },
+                    component("entry_store", "infrastructure", "Stores ledger entries.", &["Puts an entry"]),
                 ],
             }],
         }
     }
 
-    /// When a container is exported, keeps its style, layers, description, decisions, components and claims
+    /// When a container is exported, keeps its style, layers, description, components and claims
     #[test]
     fn keeps_a_containers_model() {
         let dir = project();
@@ -512,7 +498,6 @@ mod tests {
         assert_eq!(c.style.as_deref(), Some("hexagonal"));
         assert_eq!(c.layers, ["domain", "infrastructure"]);
         assert_eq!(c.description.as_deref(), Some("Keeps accounts' balances."));
-        assert_eq!(c.decisions.as_deref(), Some("Amounts are minor units."));
         assert_eq!(c.claims.len(), 1);
         assert_eq!((c.claims[0].text.as_str(), c.claims[0].level), ("When an entry is posted, persists it", ClaimLevel::Container));
         let names: Vec<_> = c.components.iter().map(|x| (x.name.as_str(), x.layer.as_deref())).collect();
@@ -547,7 +532,7 @@ mod tests {
         let c = &t.containers[0];
         assert_eq!(c.style.as_deref(), Some("hexagonal"));
         assert_eq!(c.layers, ["domain", "infrastructure"]);
-        assert!(c.description.is_none() && c.decisions.is_none() && c.claims.is_empty());
+        assert!(c.description.is_none() && c.claims.is_empty());
         let names: Vec<_> = c.components.iter().map(|x| x.name.as_str()).collect();
         assert_eq!(names, ["account"]);
         assert_eq!(c.components[0].claims.len(), 2);
